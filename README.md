@@ -63,16 +63,27 @@ bos-ni/
 │   ├── generate_h2o2_dataset.py
 │   ├── train_and_eval_phase2.py
 │   ├── generate_gri30_dataset.py
-│   └── train_and_eval_gri30.py
+│   ├── train_and_eval_gri30.py
+│   └── plot_phase3_figures.py
 ├── outputs/
 │   ├── phase1_report.json
 │   ├── phase2_report.json
 │   ├── phase3_gri30_report.json
 │   ├── fig1_invariants_duel.png
 │   ├── fig2_ood_ignition_rollout.png
+│   ├── fig3_gri30_ood_rollout.png
+│   ├── fig4_gri30_ablation_speedup.png
 │   └── checkpoints/
-└── PAPER_DRAFT.md             # Preprint manuscript draft
+├── paper/
+│   ├── main.tex               # arXiv-ready LaTeX preprint
+│   ├── references.bib         # Verified BibTeX bibliography
+│   └── figures/               # High-res 300 DPI figures (fig1-fig4)
+└── PAPER_DRAFT.md             # Concise Markdown summary
 ```
+
+### Phase 3 Figures (`GRI-Mech 3.0`, 53 Species)
+![GRI-Mech 3.0 OOD Rollout](outputs/fig3_gri30_ood_rollout.png)
+![GRI-Mech 3.0 Ablation and CPU Speedup](outputs/fig4_gri30_ablation_speedup.png)
 
 ---
 

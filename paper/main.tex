@@ -1,0 +1,237 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[a4paper,margin=22mm]{geometry}
+\usepackage{mathptmx}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage{natbib}
+\usepackage{hyperref}
+
+\definecolor{primary}{RGB}{24,68,112}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=primary,
+  citecolor=primary,
+  urlcolor=primary,
+  pdftitle={BOS-NI: Bregman-Onsager Stoichiometric Neural Integrators for Stiff Chemical Kinetics},
+  pdfauthor={Jeremías Peralta}
+}
+
+\setlength{\parskip}{6pt plus 2pt minus 1pt}
+\setlength{\parindent}{0pt}
+
+\newtheorem{proposition}{Proposition}
+\newtheorem{remark}{Remark}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\kerA}{\ker(A)}
+\newcommand{\diag}{\mathrm{diag}}
+\newcommand{\takeaway}[2]{%
+  \vspace{4pt}\noindent\colorbox{primary!7}{%
+    \parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+      \vspace{3pt}\textbf{\color{primary}#1:}\hspace{0.4em}#2\vspace{3pt}%
+    }%
+  }\vspace{4pt}%
+}
+
+\title{\textbf{BOS-NI: Bregman--Onsager Stoichiometric Neural Integrators\\for Stiff Chemical Kinetics}}
+\author{Jeremías Peralta\\[4pt]
+\small Independent Researcher, Buenos Aires, Argentina\\
+\small Code \& Reproducible Artifacts: \url{https://github.com/jerepe244-coder/bos-ni}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Neural surrogates for stiff chemical kinetics routinely suffer from atomic mass drift, negative species concentrations, enthalpy conservation violations, and catastrophic divergence under long-horizon or out-of-distribution (OOD) rollouts. We introduce \textbf{BOS-NI} (\emph{Bregman--Onsager Stoichiometric Neural Integrator}), a variational discrete-time neural integrator that parameterizes a state-dependent symmetric positive-definite (SPD) Onsager dissipation operator $P_\theta(c, T, P_0, \Delta t) \succ 0$ inside a strictly convex stoichiometric proximal step on the atomic nullspace $\kerA$. Rather than predicting species rates directly, each forward step minimizes the exact adiabatic negative-entropy potential $\Phi(c; H_0, P_0) = -S(c, T(c), P_0)/R$ regularized by the learned Onsager metric. To eliminate the extreme Hessian ill-conditioning ($\kappa \sim 10^9$) induced by trace radicals near $10^{-14}\,\mathrm{kmol/kg}$, we derive an analytical \texttt{QR-sqrt(c)} coordinate transformation that collapses the condition number to $\mathcal{O}(1)$ and yields a one-line Implicit Function Theorem (IFT) backward pass without unrolling Newton iterations. On $\mathrm{H_2/air}$ (\texttt{h2o2.yaml}, 233 trajectories), BOS-NI achieves $3.07\%$ in-distribution (ID) and $4.62\%$ pure-extrapolation OOD ignition delay ($\tau_{\mathrm{ign}}$) error---outperforming a physics-informed autoencoder Neural ODE (\texttt{PI-AE-NODE}: $432.08\%$ ID, $203.07\%$ OOD)---while preserving atomic conservation to $5.68\times 10^{-17}$, enthalpy to $1.97\times 10^{-15}$, $0.0\%$ negative species, $0.0\%$ OOD Second Law violations, and $1.81\times 10^{-8}$ equilibrium accuracy at $10\times t_{\mathrm{end}}$. Scaling to the 53-species \texttt{GRI-Mech 3.0} methane/air mechanism ($r=48$), a Diagonal + Low-Rank ($k=6$) Onsager head reduces $\tau_{\mathrm{ign}}$ error from $90.37\%$ (dense Cholesky) to $3.24\%$ ID ($7.30\%$ OOD) with zero invariant violations, and achieves a $1.30\times$ wall-clock speedup over Cantera CVODE on CPU via 32-step macro-integration.
+\end{abstract}
+
+\section{Introduction}
+Detailed chemical kinetics underpins combustion, propulsion, and atmospheric modeling, yet integrating stiff reaction mechanisms remains a dominant computational bottleneck in reacting-flow simulations. Chemical timescales span orders of magnitude from nanosecond radical initiation to millisecond thermal runaway and post-ignition relaxation. Classical implicit backward differentiation formula (BDF) solvers such as SUNDIALS CVODE \citep{hindmarsh2005sundials} inside Cantera \citep{goodwin2025cantera} guarantee accuracy and conservation, but require small adaptive steps across steep ignition fronts.
+
+Machine-learned surrogates---including Neural Ordinary Differential Equations \citep{chen2018neural}, ChemNODE \citep{owoyele2022chemnode}, and physics-informed autoencoder Neural ODEs \citep{kumar2024phychemnode}---aim to accelerate kinetics via learned latent dynamics. However, unconstrained or softly regularized neural integrators often violate elemental conservation, generate negative mass fractions, drift away from adiabatic enthalpy, or violate the Second Law of Thermodynamics when extrapolating in pressure, temperature, equivalence ratio, or time horizon. Hard stoichiometric projection layers \citep{sturm2022conservation} enforce linear atom balance, while generalized Onsager architectures such as OnsagerNet \citep{yu2021onsagernet} embed continuous-time dissipation structures; neither alone guarantees discrete-time thermodynamic monotonicity, strict positivity, and exact Gibbs equilibrium under large coarse steps in stiff FP64 combustion mechanisms.
+
+We bridge this gap with \textbf{BOS-NI}, which lifts the Jordan--Kinderlehrer--Otto (JKO) variational minimizing-movement paradigm \citep{jordan1998variational} directly onto the exact stoichiometric simplex of ideal-gas NASA-7 thermodynamics:
+\begin{enumerate}
+  \item \textbf{Exact-by-construction physics:} Every discrete step guarantees machine-precision atomic and mass conservation, strict positivity ($c > 0$), exact adiabatic enthalpy ($H = H_0$), discrete Second Law monotonicity ($\Delta \Phi \le 0$), and exact convergence to Cantera chemical equilibrium as $\Delta t \to \infty$.
+  \item \textbf{Analytical \texttt{QR-sqrt(c)} preconditioning \& 1-line IFT:} Canceling the $\diag(1/c)$ singularity analytically reduces Hessian condition numbers from $\sim 10^9$ to $\mathcal{O}(1)$ in FP64, enabling rapid damped Newton convergence and exact implicit differentiation without unrolling solver iterations.
+  \item \textbf{Scalable Diagonal + Low-Rank Onsager head:} Replacing dense $O(r^2)$ Cholesky heads with $P_\theta = \diag(d_\theta^2) + U_\theta U_\theta^\top + \varepsilon I_r$ unlocks 53-species \texttt{GRI-Mech 3.0} combustion ($r=48$) with $3.24\%$ ID / $7.30\%$ OOD $\tau_{\mathrm{ign}}$ error and $1.30\times$ CPU speedup over Cantera CVODE.
+\end{enumerate}
+
+\section{Variational Bregman--Onsager Formulation}
+Let $c \in \R^{N_s}_{>0}$ denote the canonical vector of specific mole numbers $c_i = Y_i / W_i$ ($\mathrm{kmol/kg}$), where $Y_i$ is mass fraction and $W_i$ is molar mass. Let $A \in \R^{N_e \times N_s}$ be the atomic composition matrix with rank $d = \mathrm{rank}(A)$, and let $N \in \R^{N_s \times r}$ ($r = N_s - d$) be an orthonormal basis of the stoichiometric nullspace $\kerA$ computed via complete Householder QR of $A^\top$ ($A N = 0$, $N^\top N = I_r$).
+
+For an adiabatic, constant-pressure $(H_0, P_0)$ ideal-gas reactor governed by Cantera NASA-7 polynomials, the temperature $T(c; H_0)$ is uniquely defined by the strictly monotonic enthalpy equation
+\begin{equation}
+  \sum_{i=1}^{N_s} c_i h_i(T) = H_0, \qquad \frac{\partial T}{\partial c_i} = -\frac{h_i(T)}{C_p(c, T)}, \qquad C_p(c, T) = \sum_{i=1}^{N_s} c_i c_{p,i}(T) > 0.
+\end{equation}
+The exact dimensionless negative-entropy potential $\Phi(c; H_0, P_0) = -S(c, T(c), P_0)/R$ is
+\begin{equation}
+  \Phi(c; H_0, P_0) = \sum_{i=1}^{N_s} c_i \left( -\frac{s_i^\circ(T(c))}{R} + \ln\frac{c_i}{c_{\mathrm{tot}}} + \ln\frac{P_0}{P_{\mathrm{ref}}} \right), \qquad c_{\mathrm{tot}} = \sum_{i=1}^{N_s} c_i.
+\end{equation}
+Applying the implicit derivative $\partial T / \partial c_i = -h_i(T)/C_p$ and the thermodynamic identity $\partial s_i^\circ / \partial T = c_{p,i}/T$ yields exact closed-form first and second derivatives:
+\begin{align}
+  \nabla_c \Phi(c) &= \frac{h(T) - T s^\circ(T)}{R T} + \ln\frac{c}{c_{\mathrm{tot}}} + \ln\frac{P_0}{P_{\mathrm{ref}}} = \frac{\mu(c, T, P_0)}{R T}, \\
+  \nabla_c^2 \Phi(c) &= \diag\!\left(\frac{1}{c}\right) - \frac{1}{c_{\mathrm{tot}}} \mathbf{1}\mathbf{1}^\top + \frac{1}{R T^2 C_p} h(T) h(T)^\top. \label{eq:hess_phi}
+\end{align}
+
+Given state $c_k > 0$ and time step $\Delta t_k > 0$, BOS-NI advances $c_{k+1} = c_k + N z^*$ via the strictly convex stoichiometric proximal step:
+\begin{equation}
+  z^* = \arg\min_{z \in \R^r:\, c_k + N z > 0} \;\mathcal{J}(z) \coloneqq \Phi(c_k + N z; H_0, P_0) + \frac{1}{2\Delta t_k} z^\top P_\theta(c_k, T_k, P_0, \Delta t_k) z,
+  \label{eq:prox_step}
+\end{equation}
+where $P_\theta \succ 0$ is a neural SPD Onsager dissipation operator.
+
+\begin{proposition}[Exact Discrete Physical Invariants]
+For any $P_\theta \succ 0$ and $\Delta t_k > 0$, the unique minimizer $z^*$ of \eqref{eq:prox_step} satisfies:
+\begin{enumerate}
+  \item \textbf{Exact atomic \& mass conservation:} $A(c_{k+1} - c_k) = A N z^* = 0$ and $\sum_i W_i c_{k+1,i} = 1$.
+  \item \textbf{Strict realizability:} $c_{k+1} > 0$, enforced by the logarithmic barrier of $\Phi$ and fraction-to-the-boundary damping ($\tau = 0.995$).
+  \item \textbf{Discrete Second Law:} Evaluating $\mathcal{J}(z^*) \le \mathcal{J}(0)$ yields
+  \begin{equation}
+    \Phi(c_{k+1}) - \Phi(c_k) \le -\frac{1}{2\Delta t_k} {z^*}^\top P_\theta z^* \le 0,
+  \end{equation}
+  with equality if and only if $z^* = 0$ (exact chemical equilibrium $N^\top \nabla_c \Phi(c_{\mathrm{eq}}) = 0$).
+\end{enumerate}
+\end{proposition}
+
+\section{Analytical \texttt{QR-sqrt(c)} Preconditioning \& 1-Line IFT}
+Near $t = 0$, trace radicals ($c_i \sim 10^{-14}\,\mathrm{kmol/kg}$) cause the $\diag(1/c)$ term in \eqref{eq:hess_phi} to produce raw nullspace Hessians $N^\top \nabla_c^2 \Phi N$ with condition numbers $\kappa \sim 10^9$, stalling standard Newton solvers.
+
+\begin{proposition}[Condition Number Collapse via \texttt{QR-sqrt(c)}]
+Let $D = \diag(\sqrt{c})$ and compute an orthonormal basis $U \in \R^{N_s \times r}$ of $\ker(A D)$ via complete Householder QR of $(AD)^\top$. Parameterizing feasible Newton steps as $\Delta c = D U \Delta w$ (with $\Delta z = M \Delta w$, $M = N^\top D U \in \R^{r \times r}$) cancels $\diag(1/c)$ analytically into the identity $I_r$:
+\begin{equation}
+  H_w = \underbrace{I_r - \frac{1}{c_{\mathrm{tot}}} q_1 q_1^\top + \frac{1}{R T^2 C_p} q_h q_h^\top}_{H_{w,\Phi}} + \frac{1}{\Delta t} M^\top P_\theta M,
+  \qquad q_1 = U^\top \sqrt{c},\;\; q_h = U^\top(\sqrt{c} \odot h(T)).
+  \label{eq:qr_sqrtc}
+\end{equation}
+\end{proposition}
+
+Since $q_1^\top q_1 / c_{\mathrm{tot}} \le 1$ and $q_h q_h^\top \succeq 0$, the thermodynamic Hessian $H_{w,\Phi}$ stays $\mathcal{O}(1)$-conditioned even when species span 14 orders of magnitude. On \texttt{h2o2.yaml}, $\kappa$ collapses from $1.18\times 10^9$ to $[1.004, 1.023]$; on 53-species \texttt{gri30.yaml}, $\kappa = 1.000$.
+
+\paragraph{LP Interior Initialization for Deficient Reactant Supports.}
+In detailed mechanisms such as \texttt{gri30.yaml}, initial methane/air mixtures contain only $4$ nonzero species (\texttt{CH4, O2, N2, AR}) while $\mathrm{rank}(A)=5$. Pure least-squares shifting can leave trace radicals negative or violate $A(c-c_0)=0$. We solve a small HiGHS linear program (\texttt{scipy.optimize.linprog}) maximizing the minimum species floor $c_0 + N z \ge \epsilon_{\mathrm{LP}}$ ($10^{-10}$) in $\kerA$, guaranteeing a strictly positive stoichiometric starting point even under CVODE trace noise ($\sim -10^{-19}$).
+
+\paragraph{Exact 1-Line Implicit Function Theorem (IFT) Backward Pass.}
+At the converged KKT solution $N^\top \nabla_c \Phi(c^*) + \frac{1}{\Delta t} P_\theta z^* = 0$, differentiating with respect to $P_\theta$ reuses the final preconditioned Cholesky factor $L_w L_w^\top = H_w$ without backpropagating through Newton iterations. Given upstream gradient $g_c = \partial \mathcal{L} / \partial c^*$, let $g_z = N^\top g_c$ and solve $H_w \lambda_w = M^\top g_z$ via $L_w$; then $\lambda_z = M \lambda_w$ and the exact symmetrized gradient with respect to $P_\theta$ is
+\begin{equation}
+  \frac{\partial \mathcal{L}}{\partial P_\theta} = -\frac{1}{2\Delta t} \left(\lambda_z {z^*}^\top + z^* \lambda_z^\top\right).
+\end{equation}
+
+\section{Scalable Diagonal + Low-Rank Onsager Parameterization}
+For small mechanisms ($r=6$ in \texttt{h2o2.yaml}), a dense Cholesky parameterization $P_\theta = L_\theta L_\theta^\top + \varepsilon I_r$ requires only $r(r+1)/2 = 21$ head outputs. However, on 53-species \texttt{GRI-Mech 3.0} ($r=48$), a dense lower-triangular head requires $1,224$ outputs, introducing severe optimization stiffness ($90.37\%$ $\tau_{\mathrm{ign}}$ error). We replace it with a \textbf{Diagonal + Low-Rank} SPD parameterization:
+\begin{equation}
+  P_\theta(c, T, P_0, \Delta t) = \diag\!\left(d_\theta^2\right) + U_\theta U_\theta^\top + 10^{-8} I_r, \qquad d_\theta \in \R^r,\;\; U_\theta \in \R^{r \times k}\; (k=6).
+  \label{eq:diag_lowrank}
+\end{equation}
+This reduces the network head to $384$ well-conditioned outputs while capturing both per-mode stiffness scales and dominant radical-coupling directions. We train in three stages: \textbf{Stage 0} (fast secant warm-start matching $P_\theta v \approx u$ where $v = z_{\mathrm{gt}}/\Delta t$ and $u = -N^\top \nabla_c \Phi(c_{\mathrm{gt}})$ plus linearized Newton step error), \textbf{Stage 1} (single-step exact proximal IFT), and \textbf{Stage 2} (multi-step differentiable rollout).
+
+\section{Experimental Results}
+All experiments run in strict FP64 (\texttt{torch.float64}) on CPU against Cantera 3.2.0 ground truth generated with \texttt{IdealGasConstPressureReactor} ($\mathrm{rtol}=10^{-12}, \mathrm{atol}=10^{-18}$), using 256 adaptive time points anchored around $\tau_{\mathrm{ign}} = \arg\max_t (dT/dt)$.
+
+\subsection{Phase 1: FP64 Mathematical Verification Gates (\texttt{h2o2.yaml})}
+Before any neural training, \texttt{scripts/verify\_phase1.py} validates all five numerical gates in FP64 (Table~\ref{tab:phase1}).
+
+\begin{table}[!htbp]
+\centering
+\caption{Phase 1 mathematical verification gates on \texttt{h2o2.yaml} ($N_s=10, r=6$, FP64).}
+\label{tab:phase1}
+\begin{tabularx}{\linewidth}{lXcc}
+\toprule
+\textbf{Gate} & \textbf{Verification Criterion} & \textbf{Measured Value} & \textbf{Status} \\
+\midrule
+Gate 1 & NASA-7 ($h, s^\circ, c_p$) \& Newton $T(c; H_0)$ vs.\ Cantera & $\le 7.83\times 10^{-16}$ / $T_{\mathrm{err}} = 1.62\times 10^{-16}$ & PASS \\
+Gate 2 & $\nabla_c\Phi, \nabla_c^2\Phi$ vs.\ complex-step ($\epsilon = 10^{-30}$) & $\mathrm{grad}=2.80\times 10^{-16}$, $\mathrm{hess}=3.27\times 10^{-16}$ & PASS \\
+Gate 3 & Condition number collapse ($c_{\mathrm{rad}} = 10^{-14}$) & $1.18\times 10^9 \to [1.004, 1.023]$ & PASS \\
+Gate 4 & Proximal \& equilibrium invariants ($\Delta t \to \infty$) & Atom $1.18\times 10^{-17}$, $c_{\mathrm{eq}} = 1.10\times 10^{-14}$ & PASS \\
+Gate 5 & 1-line IFT $\partial \mathcal{L}/\partial P$ vs.\ central FD ($\epsilon=10^{-5}$) & Rel.\ Frob.\ $2.69\times 10^{-9}$ (\texttt{gradcheck}) & PASS \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Phase 2: $\mathrm{H_2/Air}$ Ignition Duel vs.\ \texttt{PI-AE-NODE} (\texttt{h2o2.yaml})}
+We evaluate on 233 $\mathrm{H_2/air}$ trajectories ($180$ train, $45$ ID val over $P_0 \in [1,15]\,\mathrm{atm}$, $T_0 \in [1000,1700]\,\mathrm{K}$, $\phi \in [0.6,1.4]$; plus $8$ strictly unseen pure-extrapolation OOD trajectories at $P_0 \in \{5,20\}\,\mathrm{atm}$, $T_0 \in \{950,1800\}\,\mathrm{K}$, $\phi \in \{0.5,1.5\}$). BOS-NI ($55,725$ parameters, $368.5\,\mathrm{s}$ training) is compared against a parameter-matched physics-informed autoencoder Neural ODE (\texttt{PI-AE-NODE}, $53,500$ parameters) in Table~\ref{tab:phase2} and Figures~\ref{fig:fig1}--\ref{fig:fig2}.
+
+\begin{table}[!htbp]
+\centering
+\caption{Phase 2 duel on \texttt{h2o2.yaml} ($N_s=10, r=6$): BOS-NI vs.\ PI-AE-NODE across ID, pure-extrapolation OOD, and $10\times t_{\mathrm{end}}$ post-equilibrium horizons.}
+\label{tab:phase2}
+\begin{tabularx}{\linewidth}{Xcc}
+\toprule
+\textbf{Metric} & \textbf{BOS-NI (Ours)} & \textbf{PI-AE-NODE} \\
+\midrule
+Val ID mean $\tau_{\mathrm{ign}}$ / $T\; L_2$ rel.\ error & \textbf{3.07\%} / \textbf{5.75\%} & 432.08\% / 30.84\% \\
+OOD mean $\tau_{\mathrm{ign}}$ / $T\; L_2$ rel.\ error & \textbf{4.62\%} / \textbf{8.47\%} & 203.07\% / 29.86\% \\
+Max atomic error (ID / OOD) & \textbf{7.63e-17} / \textbf{5.68e-17} & 2.65e-2 / 2.89e-2 \\
+Max enthalpy rel.\ error (ID / OOD) & \textbf{3.59e-15} / \textbf{1.97e-15} & 28.79\% / 38.05\% \\
+Negative species / OOD 2nd Law violations & \textbf{0.0\%} / \textbf{0.0\%} & 0.0\% / 25.0\% \\
+$10\times t_{\mathrm{end}}$ OOD eq.\ error ($c$ / $T$) & \textbf{1.81e-8} / \textbf{4.58e-9} & 45.17\% / 59.76\% \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.95\linewidth]{figures/fig1_invariants_duel.png}
+  \caption{Phase 2 invariant comparison on \texttt{h2o2.yaml}: BOS-NI preserves atomic conservation, adiabatic enthalpy, and discrete Second Law monotonicity to machine precision where PI-AE-NODE drifts.}
+  \label{fig:fig1}
+\end{figure}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.95\linewidth]{figures/fig2_ood_ignition_rollout.png}
+  \caption{Phase 2 pure-extrapolation OOD ignition rollouts and $10\times t_{\mathrm{end}}$ post-equilibrium stability on \texttt{h2o2.yaml}.}
+  \label{fig:fig2}
+\end{figure}
+
+\subsection{Phase 3: Scaling to 53-Species \texttt{GRI-Mech 3.0} \& CPU Speedup}
+We scale BOS-NI to 208 $\mathrm{CH_4/air}$ trajectories from \texttt{GRI-Mech 3.0} \citep{smith1999grimech30} ($53$ species, $325$ reactions, $r=48$; $160$ train / $40$ ID val / $8$ pure-extrapolation OOD at $P_0 \in \{5,20\}\,\mathrm{atm}$, $T_0 \in \{1100,2000\}\,\mathrm{K}$, $\phi \in \{0.5,1.5\}$). As shown in Table~\ref{tab:phase3} and Figures~\ref{fig:fig3}--\ref{fig:fig4}, replacing the dense Cholesky head ($215,768$ params) with Diagonal + Low-Rank $k=6$ ($378,896$ params) slashes $\tau_{\mathrm{ign}}$ error by $>27\times$ while preserving $10^{-16}$ atomic conservation and $0.0\%$ Second Law violations ($\max \Delta\Phi \le -6.31\times 10^{-9}$).
+
+\begin{table}[!htbp]
+\centering
+\caption{Phase 3 scaling on \texttt{GRI-Mech 3.0} ($N_s=53, r=48$): Dense Cholesky vs.\ Diagonal + Low-Rank ($k=6$) and CPU runtime vs.\ Cantera CVODE (40 val trajectories).}
+\label{tab:phase3}
+\begin{tabularx}{\linewidth}{Xcc}
+\toprule
+\textbf{Metric (\texttt{gri30.yaml}, 53 species)} & \textbf{Dense $L_\theta$} & \textbf{Diag + Low-Rank ($k=6$)} \\
+\midrule
+Val ID mean $\tau_{\mathrm{ign}}$ / $T\; L_2$ rel.\ error & 90.37\% / 35.09\% & \textbf{3.24\%} / \textbf{8.01\%} \\
+OOD mean $\tau_{\mathrm{ign}}$ / $T\; L_2$ rel.\ error & 110.49\% / 35.52\% & \textbf{7.30\%} / \textbf{10.67\%} \\
+Max atomic error (ID / OOD) & 1.19e-16 / 1.01e-16 & \textbf{1.45e-16} / \textbf{1.11e-16} \\
+Max enthalpy rel.\ error (ID / OOD) & 2.79e-15 / 1.07e-15 & \textbf{4.02e-15} / \textbf{1.92e-15} \\
+Negative species / 2nd Law violations (ID \& OOD) & 0.0\% / 0.0\% & \textbf{0.0\%} / \textbf{0.0\%} \\
+CPU time (40 trajs) vs.\ Cantera CVODE ($9.66\,\mathrm{s}$) & $20.39\,\mathrm{s}$ ($0.47\times$) & \textbf{7.41 s (1.30$\times$ speedup, Macro-32)} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.96\linewidth]{figures/fig3_gri30_ood_rollout.png}
+  \caption{Phase 3 pure-extrapolation OOD rollouts on 53-species \texttt{GRI-Mech 3.0}: (a) temperature profiles, (b) major and radical mass fractions, (c) exact discrete Second Law decay, and (d) machine-precision atomic and enthalpy residuals.}
+  \label{fig:fig3}
+\end{figure}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.96\linewidth]{figures/fig4_gri30_ablation_speedup.png}
+  \caption{Phase 3 ablation and runtime benchmark on \texttt{GRI-Mech 3.0}: (a) Diagonal + Low-Rank ($k=6$) vs.\ Dense Cholesky error reduction; (b) CPU wall-clock time across 40 validation trajectories showing $1.30\times$ speedup over Cantera CVODE via 32-step macro-integration.}
+  \label{fig:fig4}
+\end{figure}
+
+\takeaway{Macro-Stepping Advantage}{Because every BOS-NI proximal step is unconditionally A-stable, strictly positive, and thermodynamically monotonic for arbitrary $\Delta t$, coarse 32-step macro-integration (\texttt{stride=8}) finishes 40 \texttt{GRI-Mech 3.0} trajectories in $7.41\,\mathrm{s}$ on CPU versus $9.66\,\mathrm{s}$ for Cantera CVODE ($1.30\times$ faster) with $7.28\times 10^{-17}$ atomic residual and $0.0\%$ negative species.}
+
+\section{Conclusion}
+BOS-NI demonstrates that embedding exact stoichiometric geometry, NASA-7 negative-entropy thermodynamics, and \texttt{QR-sqrt(c)} preconditioning inside a variational Bregman--Onsager neural step eliminates conservation drift, negative concentrations, and post-equilibrium instability across both $\mathrm{H_2/air}$ and 53-species $\mathrm{CH_4/air}$ (\texttt{GRI-Mech 3.0}) combustion. Future work includes Stage 2 multi-step fine-tuning on \texttt{GRI-Mech 3.0}, GPU batching for large-scale 3D reacting CFD operator splitting, and extension to constant-volume and non-ideal supercritical equations of state.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}
