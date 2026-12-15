@@ -1,0 +1,47 @@
+{
+  "mechanism": "gri30.yaml",
+  "architecture": "BOSNIModel(hidden=256, n_layers=4, low_rank=6)",
+  "n_species": 53,
+  "r": 48,
+  "n_params": 378896,
+  "val_id": {
+    "max_atomic_err": 1.4503820266977227e-16,
+    "mean_atomic_err": 3.298916144918804e-17,
+    "max_mass_err": 1.9984014443252818e-15,
+    "max_enthalpy_rel_err": 4.021512459693391e-15,
+    "mean_enthalpy_rel_err": 2.6693747777944245e-16,
+    "neg_species_pct": 0.0,
+    "second_law_viol_pct": 0.0,
+    "max_dPhi": -6.3112073345195085e-09,
+    "mean_tau_ign_rel_err_pct": 3.2433930360721437,
+    "max_tau_ign_rel_err_pct": 12.982840681362715,
+    "mean_T_l2_rel_err_pct": 8.01322497305547,
+    "max_T_l2_rel_err_pct": 25.04548201088018,
+    "mean_c_l2_rel_err_pct": 5.786452838728058
+  },
+  "ood": {
+    "max_atomic_err": 1.1145496435818275e-16,
+    "mean_atomic_err": 3.8508563866192594e-17,
+    "max_mass_err": 1.3322676295501878e-15,
+    "max_enthalpy_rel_err": 1.918065498548375e-15,
+    "mean_enthalpy_rel_err": 2.623048030600057e-16,
+    "neg_species_pct": 0.0,
+    "second_law_viol_pct": 0.0,
+    "max_dPhi": -3.1440885894795656e-08,
+    "mean_tau_ign_rel_err_pct": 7.295506486831766,
+    "max_tau_ign_rel_err_pct": 26.341256303471773,
+    "mean_T_l2_rel_err_pct": 10.674985658005854,
+    "max_T_l2_rel_err_pct": 37.99760922222751,
+    "mean_c_l2_rel_err_pct": 8.214207793590509
+  },
+  "speedup_benchmark_val": {
+    "n_trajectories": 40,
+    "cvode_total_s": 9.6645483,
+    "bos_ni_255step_s": 28.166914599976735,
+    "speedup_255step_vs_cvode": 0.34311703774640556,
+    "bos_ni_macro32_s": 7.410383300011745,
+    "speedup_macro32_vs_cvode": 1.3041900680069656,
+    "macro32_max_atomic_err": 7.284291201083073e-17,
+    "macro32_neg_species_pct": 0.0
+  }
+}

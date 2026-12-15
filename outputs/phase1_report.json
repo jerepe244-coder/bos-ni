@@ -1,0 +1,97 @@
+{
+  "mechanism": "h2o2.yaml",
+  "n_elements": 4,
+  "n_species": 10,
+  "stoichiometric_rank_r": 6,
+  "elements": [
+    "O",
+    "H",
+    "Ar",
+    "N"
+  ],
+  "species": [
+    "H2",
+    "H",
+    "O",
+    "O2",
+    "OH",
+    "H2O",
+    "HO2",
+    "H2O2",
+    "AR",
+    "N2"
+  ],
+  "A_N_orthogonality_err": 8.518746404519332e-16,
+  "N_orthonormality_err": 2.272421541745342e-16,
+  "all_gates_passed": true,
+  "gates": {
+    "gate1_thermo_vs_cantera": {
+      "passed": true,
+      "threshold": 1e-13,
+      "max_abs_err_h_RT": 1.4210854715202004e-14,
+      "max_abs_err_s0_R": 7.105427357601002e-15,
+      "max_abs_err_cp_R": 3.552713678800501e-15,
+      "max_rel_err_h": 7.825646075098429e-16,
+      "max_rel_err_s0": 2.0902311495917864e-16,
+      "max_rel_err_cp": 7.236601751950662e-16,
+      "max_newton_H_rel_residual": 9.640474655641298e-16,
+      "max_newton_T_rel_error": 1.6240976817373719e-16
+    },
+    "gate2_complex_step_derivatives": {
+      "passed": true,
+      "threshold": 1e-13,
+      "eps_complex_step": 1e-30,
+      "max_grad_abs_err": 2.1316282072803006e-14,
+      "max_grad_rel_err": 3.175417325491563e-16,
+      "max_hess_abs_err": 7.275957614183426e-12,
+      "max_hess_entry_rel_err": 4.311161451289998e-14,
+      "max_hess_rel_err": 3.266142650298299e-16
+    },
+    "gate3_qr_sqrtc_conditioning": {
+      "passed": true,
+      "radical_level_kmol_kg": 1e-14,
+      "cond_raw_min": 997150463.3626275,
+      "cond_raw_max": 1178004339.8064246,
+      "cond_qr_sqrtc_min": 1.0043450716387403,
+      "cond_qr_sqrtc_max": 1.0228871657288165,
+      "collapse_ratio_max": 1172907970.6483083,
+      "cases_cond_raw": [
+        1046189597.5534561,
+        997150463.3626275,
+        1116041891.1648767,
+        1063089706.4425327,
+        1178004339.8064246
+      ],
+      "cases_cond_qr_sqrtc": [
+        1.0228871657288165,
+        1.0155403716426223,
+        1.0097769290502385,
+        1.0066261249464366,
+        1.0043450716387403
+      ]
+    },
+    "gate4_prox_invariants_and_equil": {
+      "passed": true,
+      "n_prox_trials": 20,
+      "n_equil_trials": 6,
+      "all_converged": true,
+      "max_atomic_err": 1.420604832052346e-17,
+      "max_enthalpy_rel_err": 4.1718829123918136e-16,
+      "min_c_star": 1.5534762938969368e-15,
+      "max_delta_phi_2nd_law": -2.6359574005763164e-06,
+      "max_equil_c_rel_err": 1.1128784275918487e-14,
+      "max_equil_T_rel_err": 4.104374012605456e-15,
+      "max_equil_gw_inf": 9.43689570931383e-16,
+      "max_equil_kkt_inf": 3.8191672047105385e-14
+    },
+    "gate5_ift_gradient_vs_fd": {
+      "passed": true,
+      "threshold": 1e-07,
+      "eps_fd": 1e-05,
+      "n_cases": 5,
+      "max_abs_err": 3.146577304269371e-10,
+      "max_rel_frob_err": 3.1383806080795903e-09,
+      "torch_gradcheck_passed": true
+    }
+  }
+}
