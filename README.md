@@ -2,6 +2,8 @@
 
 **Exact-conservation, strictly positive, Second-Law-consistent neural integrator for stiff chemical kinetics in FP64.**
 
+> 📄 **Preprint PDF (v1.0.0):** [Download from GitHub Releases](https://github.com/jerepe244-coder/bos-ni/releases/tag/v1.0.0) · **LaTeX Source:** [`paper/main.tex`](paper/main.tex)
+
 BOS-NI learns a symmetric positive-definite (SPD) Onsager dissipation metric $P_\theta(c, T, P_0, \Delta t)$ inside a strictly convex stoichiometric proximal step on $\ker(A)$, solving the resulting implicit variational step via a `QR-sqrt(c)`-preconditioned damped Newton solver with 1-line Implicit Function Theorem (IFT) backpropagation.
 
 Instead of soft physics penalties, BOS-NI enforces **hard physical invariants** by construction:
