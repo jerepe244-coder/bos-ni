@@ -7,7 +7,7 @@ BOS-NI learns a symmetric positive-definite (SPD) Onsager dissipation metric $P_
 Instead of soft physics penalties, BOS-NI enforces **hard physical invariants** by construction:
 - **Atomic & Mass Conservation:** $A(c_k - c_0) = 0$ to machine precision ($\sim 10^{-16}$).
 - **Adiabatic Isobaric Enthalpy:** $\sum_i c_i h_i(T_k) = H_0$ to $\sim 10^{-15}$ relative error.
-- **Strict Positivity:** $c_k > 0$ ($0.0\%$ negative species across all steps and mechanisms).
+- **Strict Positivity:** $c_k > 0$ (0.0% negative species across all steps and mechanisms).
 - **Second Law & Exact Gibbs Equilibrium:** $\Phi(c_{k+1}) \le \Phi(c_k)$ and convergence to Cantera's exact HP equilibrium at $10\times t_{\text{end}}$.
 
 ---
@@ -15,12 +15,12 @@ Instead of soft physics penalties, BOS-NI enforces **hard physical invariants** 
 ## Key Verified Results
 
 ### 1. Condition-Number Collapse (`h2o2.yaml` & `gri30.yaml`)
-Using the analytical `QR-sqrt(c)` coordinate change $\Delta c = \operatorname{diag}(\sqrt{c}) U \Delta w$ cancels the $\operatorname{diag}(1/c)$ singularity as trace radicals approach $10^{-14}\text{ kmol/kg}$:
-- `h2o2.yaml` ($N_s=10, r=6$): $\kappa(H_{\text{raw}}) \approx 1.18\times 10^9 \longrightarrow \kappa(H_{\text{QR},\sqrt{c}}) \in [1.004,\, 1.023]$ (**$1.17\times 10^9\times$ collapse**).
+Using the analytical `QR-sqrt(c)` coordinate change $\Delta c = \mathrm{diag}(\sqrt{c}) U \Delta w$ cancels the $\mathrm{diag}(1/c)$ singularity as trace radicals approach $10^{-14}\text{ kmol/kg}$:
+- `h2o2.yaml` ($N_s=10, r=6$): $\kappa(H_{\text{raw}}) \approx 1.18\times 10^9 \longrightarrow \kappa(H_{\text{QR},\sqrt{c}}) \in [1.004, 1.023]$ (**$1.17 \times 10^9$× collapse**).
 - `gri30.yaml` ($N_s=53, r=48$): $\kappa(H_{\text{QR},\sqrt{c}}) = 1.000$.
 
 ### 2. Phase 2: H₂/Air (`h2o2.yaml`, 233 Trajectories) vs. PI-AE-NODE
-Pure-extrapolation OOD test ($P_0 \in \{5, 20\}\text{ atm}$, $T_0 \in \{950, 1800\}\text{ K}$, $\phi \in \{0.5, 1.5\}$):
+Pure-extrapolation OOD test ($`P_0 \in \{5, 20\}\text{ atm}`$, $`T_0 \in \{950, 1800\}\text{ K}`$, $`\phi \in \{0.5, 1.5\}`$):
 
 | Metric | BOS-NI (Ours) | PI-AE-NODE (Soft Baseline) |
 | :--- | :---: | :---: |
@@ -37,7 +37,7 @@ Pure-extrapolation OOD test ($P_0 \in \{5, 20\}\text{ atm}$, $T_0 \in \{950, 180
 ![OOD Ignition Rollout](outputs/fig2_ood_ignition_rollout.png)
 
 ### 3. Phase 3: Scaling to GRI-Mech 3.0 (`gri30.yaml`, 53 Species, $r = 48$)
-Parameterizing $P_\theta = \operatorname{diag}(d_\theta^2) + U_\theta U_\theta^\top$ (`low_rank=6`, $378,896$ params) with secant supervision eliminates the $O(r^2)$ dense Cholesky bottleneck:
+Parameterizing $P_\theta = \mathrm{diag}(d_\theta^2) + U_\theta U_\theta^\top$ (`low_rank=6`, $378,896$ params) with secant supervision eliminates the $O(r^2)$ dense Cholesky bottleneck:
 
 | Metric (`gri30.yaml`, 53 species) | Dense $L_\theta$ ($r=48$) | `Diag + Low-Rank (k=6)` |
 | :--- | :---: | :---: |
